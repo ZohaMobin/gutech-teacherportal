@@ -1323,3 +1323,9 @@
   .roster-save .save-btn { flex: 1 1 auto; min-height: 2.75rem; padding: 0.5rem 1rem; font-size: 0.95rem; }
   .roster-save .unsaved-indicator { flex: none; }
 }
+
+/* Holidays and exam days: greyed in the calendar, listed under it, and explained in place of the register. */
+.react-datepicker__day.att-closed, .react-datepicker__day.att-closed:hover { background: rgba(153, 29, 32, 0.08); color: #b0797b; text-decoration: line-through; cursor: not-allowed; }
+.att-closed-list { clear: both; max-width: 15rem; margin: 0; padding: 0.5rem 0.75rem; border-top: 1px solid #e8eaee; list-style: none; text-align: left; font-size: 0.72rem; line-height: 1.5; color: #6b7280; }
+.att-closed-list strong { display: block; font-weight: 600; color: #991D20; }
+.att-closed-notice { margin: 0; padding: 2.5rem 1rem; text-align: center; font-size: 0.95rem; font-weight: 500; color: #1f2937; background: #fff; border: 1px dashed #d5d8de; border-radius: 0.85rem; }

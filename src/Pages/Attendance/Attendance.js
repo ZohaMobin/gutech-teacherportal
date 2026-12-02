@@ -13,6 +13,8 @@ import "./Attendance.css";
 import AttendanceTabs from "./AttendanceTabs";
 import LowAttendance from "./LowAttendance";
 import useLowAttendance from "./useLowAttendance";
+import useClosedDays from "../../utils/useClosedDays";
+import { closedOn, describeDay, noticeFor, periodLabel, todayKey } from "../../utils/closedDays";
 import { isNetworkError, NETWORK_MESSAGE } from "../../utils/apiMessage";
 import ErrorState, { InlineAlert } from "../../Components/ErrorState/ErrorState";
 
@@ -32,6 +34,7 @@ const signedInName = () => {
 const Attendance = () => {
   const [confirm, confirmDialog] = useConfirm();
   const apiUrl = process.env.REACT_APP_BACKEND_URL;
+  const closed = useClosedDays(apiUrl);
 
   // State management
   const [sections, setSections] = useState([]);
@@ -108,6 +111,7 @@ const Attendance = () => {
 
   // Error handler
   const handleApiError = (error) => {
+    if (error.response?.data?.code === "CLOSED_DAY") closed.reload();     // a day added after this page was opened
     if (error.response) {
       const message = error.response.data?.message || "An error occurred";
       toast.error(message);
@@ -848,6 +852,7 @@ const Attendance = () => {
 
   // Highlight marked dates in calendar
   const dayClassName = (date) => {
+    if (date && closedOn(closed.days, getDateKey(date))) return "att-closed";
     if (!date || !markedDates || markedDates.length === 0) {
       return "";
     }
@@ -897,6 +902,10 @@ const Attendance = () => {
   }, [activeSection?._id, activeSection?.id, selectedDate, students.length]);
 
   const stats = getAttendanceStats();
+  const closedToday = closedOn(closed.days, getDateKey(selectedDate));
+  // Shown under the calendar, so the reason for a greyed date can be read on a phone too.
+  const recentClosed = closed.days.filter((day) => day.startDate <= todayKey()).slice(-3).reverse();
+
   const slotNumbersForDisplay = Array.from(
     new Set([
       ...slotsForSelectedDate.map((slot) => slot.slotNumber),
@@ -1003,14 +1012,25 @@ const Attendance = () => {
                         return new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
                       })}
                       maxDate={new Date()}
-                      filterDate={(date) => date <= new Date()}
-                    />
+                      filterDate={(date) => date <= new Date() && !closedOn(closed.days, getDateKey(date))}
+                      renderDayContents={(number, date) => {
+                        const day = date && closedOn(closed.days, getDateKey(date));
+                        return <span title={day ? describeDay(day) : undefined}>{number}</span>;
+                      }}
+                    >
+                      {recentClosed.length > 0 && (
+                        <ul className="att-closed-list">
+                          {recentClosed.map((day) => <li key={day._id}><strong>{describeDay(day)}</strong> {periodLabel(day)}</li>)}
+                        </ul>
+                      )}
+                    </DatePicker>
                     <div className="date-legend">
                       <span className="legend-dot"></span>
                       <span className="legend-text">Dates with marked attendance</span>
                     </div>
                   </div>
 
+                  {!closedToday && (
                   <div className="quick-actions quick-actions-top">
                     <span className="quick-actions-label quick-actions-title"></span>
                     <div className="slot-inline-group quick-action-buttons">
@@ -1025,8 +1045,10 @@ const Attendance = () => {
                       </button>
                     </div>
                   </div>
+                  )}
                 </div>
 
+                {!closedToday && (
                 <div className="slotbar">
                   <div className="slotbar-row">
                     <span className="slotbar-label">Slot</span>
@@ -1072,8 +1094,13 @@ const Attendance = () => {
                     </div>
                   )}
                 </div>
+                )}
               </div>
 
+              {closedToday ? (
+                <div className="att-closed-notice" role="status">{noticeFor(closedToday, getDateKey(selectedDate), todayKey())}</div>
+              ) : (
+              <>
               {/* Search and counts, in one row. Choosing a count shows only those students. */}
               <div className="roster-toolbar" ref={toolbarRef}>
                 <div className="search-container">
@@ -1178,6 +1205,8 @@ const Attendance = () => {
                     </tbody>
                   </table>
                 </div>
+              )}
+              </>
               )}
 
             </>
