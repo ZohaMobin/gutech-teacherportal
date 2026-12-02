@@ -10,6 +10,9 @@ import { RosterSkeleton } from "../../Components/Loading/Skeletons";
 import { useConfirm } from "../../Components/ConfirmDialog/ConfirmDialog";
 import SectionLabel from "../../Components/SectionLabel/SectionLabel";
 import "./Attendance.css";
+import AttendanceTabs from "./AttendanceTabs";
+import LowAttendance from "./LowAttendance";
+import useLowAttendance from "./useLowAttendance";
 import { isNetworkError, NETWORK_MESSAGE } from "../../utils/apiMessage";
 import ErrorState, { InlineAlert } from "../../Components/ErrorState/ErrorState";
 
@@ -20,6 +23,10 @@ const takeSectionHint = (sections) => {
     sessionStorage.removeItem("dashboard:section");
     return (id && sections.find((section) => String(section._id) === id)) || null;
   } catch { return null; }
+};
+
+const signedInName = () => {
+  try { return JSON.parse(sessionStorage.getItem("user"))?.name || "Teacher"; } catch { return "Teacher"; }
 };
 
 const Attendance = () => {
@@ -911,14 +918,21 @@ const Attendance = () => {
     }
   }, [selectedSlotNumber, slotNumbersKey, copyFromSlotNumber]);
 
+  // Loaded with the page, so the tab can say how many students are on it; asked again each time the tab is opened,
+  // so attendance just saved is counted.
+  const [tab, setTab] = useState("register");
+  const low = useLowAttendance(`${apiUrl}/api/teachers/attendance/low`);
+  const lowCount = low.loading || low.error ? null : new Set(low.rows.map((r) => r.studentId)).size;
+  const openTab = (next) => { setTab(next); if (next === "low") low.reload(); };
+
   return (
     <div className="attendance-container">
       <div className="attendance-header">
         <div className="header-content">
           <h1>Attendance</h1>
-          <p>Mark and manage student attendance{activeAcademicTerm ? ` - ${activeAcademicTerm.displayName || `${activeAcademicTerm.semesterType} ${activeAcademicTerm.year}`}` : ""}</p>
+          <p>{tab === "low" ? "Your students below the 75% minimum" : "Mark and manage student attendance"}{activeAcademicTerm ? ` - ${activeAcademicTerm.displayName || `${activeAcademicTerm.semesterType} ${activeAcademicTerm.year}`}` : ""}</p>
         </div>
-        {activeSection && attendanceData && Object.keys(attendanceData).length > 0 && (
+        {tab === "register" && activeSection && attendanceData && Object.keys(attendanceData).length > 0 && (
           <button className="export-btn" onClick={exportToCSV} disabled={Boolean(slotBusy)}>
             <Download size={18} />
             <BusyLabel busy={slotBusy === "export"} busyText="Exporting…" idle="Export to Excel" />
@@ -926,6 +940,22 @@ const Attendance = () => {
         )}
       </div>
 
+      <AttendanceTabs tab={tab} onChange={openTab} count={lowCount} />
+
+      {tab === "low" && (
+        <LowAttendance
+          variant="teacher"
+          rows={low.rows}
+          loading={low.loading}
+          error={low.error}
+          onRetry={low.reload}
+          termName={low.term?.displayName || ""}
+          generatedBy={signedInName()}
+        />
+      )}
+
+      {/* The register stays mounted while the other tab is open, so marks not yet saved are kept. */}
+      <div hidden={tab !== "register"}>
       <InlineAlert message={sections.length > 0 || loading || booting ? error : null} onDismiss={() => setError(null)} />
 
       <div className="attendance-content">
@@ -1165,6 +1195,7 @@ const Attendance = () => {
             )
           )}
         </div>
+      </div>
       </div>
       {confirmDialog}
     </div>
