@@ -123,3 +123,23 @@ test("a session is not reported while its second period is still running", () =>
   expect(overdueAttendance(twoRows, {}, new Date(2026, 9, 15, 10, 30)).map((o) => o.item._id)).toEqual([]);
   expect(overdueAttendance(twoRows, {}, new Date(2026, 9, 15, 11, 40)).map((o) => o.item._id)).toEqual(["p1"]);
 });
+
+describe("holidays and exam days", () => {
+  const monday = new Date(2026, 2, 9, 12, 0);       // Mon 9 Mar 2026, noon
+  const schedule = { Monday: [{ _id: "r1", sectionId: "s1", timeSlot: { startTime: "08:30", endTime: "09:55" } }] };
+  const period = (startDate, endDate = startDate) => [{ _id: "h", type: "exam", name: "Midterms", startDate, endDate }];
+
+  test("no classes are listed on a closed day", () => {
+    expect(todaysClasses(schedule, {}, monday)).toHaveLength(1);
+    expect(todaysClasses(schedule, {}, monday, period("2026-03-09"))).toEqual([]);
+  });
+  test("a closed day is not reported as missing attendance", () => {
+    expect(overdueAttendance(schedule, {}, monday)).toHaveLength(1);
+    expect(overdueAttendance(schedule, {}, monday, { closed: period("2026-03-09") })).toEqual([]);
+  });
+  test("the next class is looked for past a long exam period", () => {
+    const next = nextClassAfter(schedule, monday, period("2026-03-09", "2026-04-19"));
+    expect([next.date.getMonth(), next.date.getDate(), next.daysAhead]).toEqual([3, 20, 42]);
+    expect(nextClassAfter({}, monday)).toBeNull();
+  });
+});

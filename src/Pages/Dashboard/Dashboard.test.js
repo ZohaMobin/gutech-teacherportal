@@ -147,3 +147,15 @@ test("with no internet the dashboard says so in plain words, not 'Network Error'
   expect(container.querySelector('[role="alert"]').textContent).toMatch(/Couldn't reach the server\. Check your internet connection and try again\./);
   expect(text()).not.toMatch(/Network Error/);
 });
+
+test("on a closed day the dashboard names it instead of listing classes", async () => {
+  const d = new Date(); const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  await mount({ schedule: { [todayName]: [klass("c1", "wt", "Web Technologies", "00:01", "00:02")] } });
+  const answer = axios.get.getMockImplementation();
+  axios.get.mockImplementation(async (url, ...rest) => (url.includes("/api/closed-days") ? { data: { days: [{ _id: "h", type: "holiday", name: "Pakistan Day", startDate: key, endDate: key }] } } : answer(url, ...rest)));
+  await click([...container.querySelectorAll(".dash-foot .dash-link")][0]);
+  await wait(30);
+  expect(text()).toMatch(/Holiday: Pakistan Day/);
+  expect(text()).toMatch(/Classes today0/);
+  expect(container.querySelector(".dash-timeline")).toBeNull();
+});

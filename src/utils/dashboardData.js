@@ -1,10 +1,12 @@
 // What the teacher dashboard shows, worked out from data the portal already loads: the timetable, each section's attendance
 // and each section's assessments and marks. Pure functions, so every rule can be tested without a screen.
 import { summarizeWeights } from "../Pages/Marks2/WeightSummary";
+import { closedOn } from "./closedDays";
 
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const TITLES = new Set(["dr", "mr", "ms", "mrs", "prof", "professor", "molana", "engr", "hafiz"]);
 const OVERDUE_DAYS = 7;
+const LOOK_AHEAD = 130;       // days: past two of the longest holiday or exam periods
 
 const pad = (n) => String(n).padStart(2, "0");
 export const dateKey = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -54,9 +56,11 @@ export const sessionsOn = (schedule, date) => {
 export const hasAnyClass = (schedule) => Object.values(schedule || {}).some((list) => Array.isArray(list) && list.length > 0);
 
 // The first class after `now`, on a later day when today is finished: { item, daysAhead } or null.
-export const nextClassAfter = (schedule, now) => {
-  for (let ahead = 0; ahead <= 7; ahead += 1) {
+export const nextClassAfter = (schedule, now, closed = []) => {
+  if (!hasAnyClass(schedule)) return null;
+  for (let ahead = 0; ahead <= LOOK_AHEAD; ahead += 1) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);
+    if (closedOn(closed, dateKey(day))) continue;
     const found = classesOn(schedule, day).find(({ item }) => ahead > 0 || minutesOf(item.timeSlot.startTime) > nowMinutes(now));
     if (found) return { ...found, daysAhead: ahead, date: day };
   }
@@ -79,8 +83,9 @@ export const slotCountsFrom = (attendanceResponse) => {
 };
 
 // Every class today with where it stands: done, live or later. `marked` is whether attendance is saved for it.
-export const todaysClasses = (schedule, slotCounts, now) => {
+export const todaysClasses = (schedule, slotCounts, now, closed = []) => {
   const today = dateKey(now);
+  if (closedOn(closed, today)) return [];
   const minutes = nowMinutes(now);
   const sessionOf = new Map();
   for (const session of sessionsOn(schedule, now)) for (const id of session.rowIds) sessionOf.set(id, session);
@@ -95,12 +100,13 @@ export const todaysClasses = (schedule, slotCounts, now) => {
 };
 
 // Class days in the last week that have finished with no saved attendance for the section. Today counts only once a class has ended.
-export const overdueAttendance = (schedule, slotCounts, now, { termStart = null, studentCounts = {} } = {}) => {
+export const overdueAttendance = (schedule, slotCounts, now, { termStart = null, studentCounts = {}, closed = [] } = {}) => {
   const overdue = [];
   for (let back = 0; back < OVERDUE_DAYS; back += 1) {
     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
     const key = dateKey(day);
     if (termStart && key < termStart) continue;
+    if (closedOn(closed, key)) continue;      // a holiday or exam day: there was no class to mark
     // A session counts once it has finished (its last period ended), and one missing attendance is reported once, not once per period.
     for (const session of sessionsOn(schedule, day)) {
       if (back === 0 && nowMinutes(now) < session.end) continue;
