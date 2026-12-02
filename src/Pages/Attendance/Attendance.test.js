@@ -106,3 +106,17 @@ test("if the term cannot be read, the loading ends with the error instead of loa
   act(() => tree.unmount());
   box.remove();
 });
+
+test("opening the Below 75% tab and coming back keeps marks that are not saved yet", async () => {
+  await mount({ savedToday: false });
+  const present = () => container.querySelector(".attendance-btn.present");
+  await click(present());
+  expect(present().className).toContain("active");
+  const tabNamed = (text) => [...container.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes(text));
+  await click(tabNamed("Below 75%"));
+  await wait(20);
+  expect(container.textContent).toContain("No students below 75%");
+  await click(tabNamed("Course register"));
+  expect(present().className).toContain("active");
+  expect(axios.get).toHaveBeenCalledWith(expect.stringContaining("/api/teachers/attendance/low"));
+});
