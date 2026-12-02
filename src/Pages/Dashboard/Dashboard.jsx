@@ -8,6 +8,7 @@ import {
   DAY_NAMES, attendanceStats, attentionItems, dateKey, firstNameOf, greetingFor, hasAnyClass, marksProgress, nextClassAfter,
   overdueAttendance, percent, slotCountsFrom, todaysClasses,
 } from "../../utils/dashboardData";
+import { closedOn, describeDay } from "../../utils/closedDays";
 import "./Dashboard.css";
 import { messageOf } from "../../utils/apiMessage";
 import ErrorState from "../../Components/ErrorState/ErrorState";
@@ -34,6 +35,7 @@ const useDashboard = () => {
       if (!user?.teacherId) throw new Error("Please sign in again.");
       const term = await axios.get(`${apiUrl}/api/academic-years/current`, { headers }).then((r) => r.data).catch(() => null);
       const params = term?._id ? { academicYearId: term._id } : {};
+      const closedRequest = axios.get(`${apiUrl}/api/closed-days`, { headers }).then((r) => r.data?.days || []).catch(() => []);
       const [sectionsResponse, scheduleResponse] = await Promise.all([
         axios.get(`${apiUrl}/api/sections/getSections/${user.teacherId}`, { params, headers }),
         axios.get(`${apiUrl}/api/section-schedules/teacher/${user.teacherId}`, { headers }),
@@ -53,7 +55,8 @@ const useDashboard = () => {
         const value = (result) => (result.status === "fulfilled" ? result.value.data : null);
         return { section, students: Array.isArray(value(students)) ? value(students).length : null, attendance: value(attendance), assessments: value(assessments)?.assessments ?? null, marks: value(marks)?.marks ?? null };
       }));
-      setState({ status: "ready", user, term, sections, schedule, mine, details, updatedAt: new Date() });
+      const closed = await closedRequest;
+      setState({ status: "ready", user, term, sections, schedule, mine, details, closed, updatedAt: new Date() });
     } catch (error) {
       const message = messageOf(error, "The dashboard could not be loaded.");
       setState((current) => (soft && current.status === "ready" ? { ...current, refreshing: false, refreshFailed: true } : { status: "error", message }));
@@ -68,6 +71,9 @@ const useClock = () => {
   useEffect(() => { const timer = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(timer); }, []);
   return now;
 };
+
+// A weekday name is enough within a week; further off (after exams) the date is needed.
+const nextLabel = (next) => (next.daysAhead < 7 ? DAY_NAMES[next.date.getDay()] : next.date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }));
 
 const Skeleton = () => (
   <div className="dash" aria-busy="true">
@@ -94,7 +100,7 @@ const Dashboard = () => {
 
   const view = useMemo(() => {
     if (state.status !== "ready") return null;
-    const { sections, schedule, mine, details, term } = state;
+    const { sections, schedule, mine, details, term, closed } = state;
     // Attendance can only be judged for sections whose attendance was loaded (this term's), so those are the only ones counted as overdue.
     const known = Object.fromEntries(Object.entries(schedule).map(([day, list]) => [day, (list || []).filter((item) => mine.has(idOf(item.sectionId)))]));
     const slotCounts = {};
@@ -104,8 +110,8 @@ const Dashboard = () => {
       if (detail.students !== null) studentCounts[idOf(detail.section)] = detail.students;
     }
     const termStart = term?.startDate ? dateKey(new Date(term.startDate)) : null;
-    const today = todaysClasses(schedule, slotCounts, now);
-    const overdue = overdueAttendance(known, slotCounts, now, { termStart, studentCounts });
+    const today = todaysClasses(schedule, slotCounts, now, closed);
+    const overdue = overdueAttendance(known, slotCounts, now, { termStart, studentCounts, closed });
     const rows = details.map((detail) => ({
       section: detail.section,
       attendance: attendanceStats(detail.attendance),
@@ -116,12 +122,13 @@ const Dashboard = () => {
     const markTotals = rows.reduce((sum, row) => (row.marks ? { entered: sum.entered + row.marks.entered, expected: sum.expected + row.marks.expected, done: sum.done + row.marks.done, count: sum.count + row.marks.count } : sum), { entered: 0, expected: 0, done: 0, count: 0 });
     return {
       today, overdue, rows, slotCounts, mine,
+      closedToday: closedOn(closed, dateKey(now)),
       attention: attentionItems({ overdue, sections: rows.map((row) => ({ section: row.section, marks: row.marks })) }),
       attendanceRate: totals.total ? totals.attended / totals.total : null,
       attendanceClasses: totals.slots,
       marksRate: markTotals.expected ? markTotals.entered / markTotals.expected : null,
       markTotals,
-      next: today.length === 0 || today.every((c) => c.state === "done") ? nextClassAfter(schedule, now) : null,
+      next: today.length === 0 || today.every((c) => c.state === "done") ? nextClassAfter(schedule, now, closed) : null,
       hasTimetable: hasAnyClass(schedule),
       allHaveAssessments: sections.length > 0 && rows.every((row) => (row.assessments || []).length > 0),
       noAssessmentsFor: rows.find((row) => row.assessments && row.assessments.length === 0)?.section,
@@ -165,7 +172,7 @@ const Dashboard = () => {
     );
   }
 
-  const { mine, today, overdue, rows, attention, attendanceRate, attendanceClasses, marksRate, markTotals, next, hasTimetable, allHaveAssessments, noAssessmentsFor } = view;
+  const { closedToday, mine, today, overdue, rows, attention, attendanceRate, attendanceClasses, marksRate, markTotals, next, hasTimetable, allHaveAssessments, noAssessmentsFor } = view;
   const live = today.filter((c) => c.state === "live").length;
   const done = today.filter((c) => c.state === "done").length;
   const later = today.length - live - done;
@@ -179,7 +186,7 @@ const Dashboard = () => {
 
   const thin = attendanceClasses < MIN_CLASSES_FOR_RATE;
   const stats = [
-    { label: "Classes today", icon: CalendarClock, value: today.length, muted: today.length === 0, note: today.length === 0 ? "A free day" : [done && `${done} done`, live && `${live} live`, later && `${later} to come`].filter(Boolean).join(" · ") },
+    { label: "Classes today", icon: CalendarClock, value: today.length, muted: today.length === 0, note: closedToday ? describeDay(closedToday) : today.length === 0 ? "A free day" : [done && `${done} done`, live && `${live} live`, later && `${later} to come`].filter(Boolean).join(" · ") },
     { label: "Attendance to mark", icon: ClipboardCheck, value: overdue.length, muted: overdue.length === 0, tone: overdue.length ? "warn" : "", note: overdue.length ? "Classes this past week" : "Nothing overdue" },
     { label: "Average attendance", icon: UserCheck, value: percent(attendanceRate) === null ? "—" : `${percent(attendanceRate)}%`, muted: attendanceRate === null || thin, note: attendanceRate === null ? "Starts after your first class" : thin ? `Based on ${plural(attendanceClasses, "class")} so far` : `Across ${plural(sections.length, "section")}` },
     { label: "Marks entered", icon: PencilLine, value: percent(marksRate) === null ? "—" : `${percent(marksRate)}%`, muted: marksRate === null, note: markTotals.count === 0 ? "No assessments yet" : `${markTotals.entered} of ${markTotals.expected} marks entered` },
@@ -225,10 +232,12 @@ const Dashboard = () => {
           {today.length === 0 ? (
             <div className="dash-quiet is-big">
               <CalendarDays size={22} aria-hidden="true" />
-              {!hasTimetable ? (
+              {closedToday ? (
+                <><p>{describeDay(closedToday)}</p><span className="dash-note">{next ? `Next class: ${nextLabel(next)} at ${to12Hour(next.item.timeSlot.startTime)} · ${next.item.courseId?.name}` : "No classes today."}</span></>
+              ) : !hasTimetable ? (
                 <><p>No timetable for this term yet.</p><button type="button" className="dash-link" onClick={() => navigate("/timetable")}>Open timetable<ChevronRight size={14} aria-hidden="true" /></button></>
               ) : next ? (
-                <><p>No classes today.</p><span className="dash-note">Next: {DAY_NAMES[next.date.getDay()]} at {to12Hour(next.item.timeSlot.startTime)} · {next.item.courseId?.name}</span></>
+                <><p>No classes today.</p><span className="dash-note">Next: {nextLabel(next)} at {to12Hour(next.item.timeSlot.startTime)} · {next.item.courseId?.name}</span></>
               ) : <p>No classes today.</p>}
             </div>
           ) : (
