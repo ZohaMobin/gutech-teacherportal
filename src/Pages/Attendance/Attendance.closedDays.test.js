@@ -7,7 +7,7 @@ import Attendance from "./Attendance";
 jest.mock("axios");
 jest.mock("react-hot-toast", () => ({ __esModule: true, default: { success: jest.fn(), error: jest.fn() } }));
 let mockPicker = null;
-jest.mock("react-datepicker", () => (props) => { mockPicker = props; return null; });
+jest.mock("react-datepicker", () => (props) => { mockPicker = props; return <div className="picker">{props.children}</div>; });
 jest.mock("lucide-react", () => new Proxy({ __esModule: true }, { get: (target, name) => (name in target ? target[name] : () => null) }));
 jest.mock("react-datepicker/dist/react-datepicker.css", () => ({}), { virtual: true });
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -59,4 +59,31 @@ test("if the list of closed days cannot be loaded the register works as before",
   expect(container.querySelector(".save-btn")).not.toBeNull();
   expect(mockPicker.filterDate(ago(1))).toBe(true);
   expect(container.textContent).not.toContain("can't be marked");
+});
+
+const period = (_id, name, startDate, endDate = startDate, type = "holiday") => ({ _id, type, name, startDate, endDate });
+const year = [period("iq", "Allama Iqbal Day", "2020-11-09"), period("ex", "Finals", "2020-11-28", "2020-12-04", "exam"), period("qd", "Quaid Day", "2020-12-25")];
+const show = (y, m) => act(async () => { mockPicker.onMonthChange(new Date(y, m, 1)); });
+const listed = () => [...container.querySelectorAll(".att-closed-list li")].map((li) => li.textContent);
+
+test("under the calendar only the month on screen is listed, soonest first", async () => {
+  await mount(year);
+  await show(2020, 10);
+  expect(listed()).toEqual(["Allama Iqbal Day9 Nov · Holiday", "Finals28 Nov – 4 Dec · Exam day"]);
+  await show(2020, 11);
+  expect(listed()).toEqual(["Finals28 Nov – 4 Dec · Exam day", "Quaid Day25 Dec · Holiday"]);     // a period over two months is in both
+});
+
+test("a month with nothing in it shows no list", async () => {
+  await mount(year);
+  await show(2020, 9);
+  expect(container.querySelector(".att-closed-list")).toBeNull();
+});
+
+test("opening the calendar again goes back to the chosen date's month", async () => {
+  await mount([period("now", "Today off", key(ago(0))), ...year]);
+  await show(2020, 10);
+  await act(async () => { mockPicker.onCalendarOpen(); });
+  expect(listed()).toHaveLength(1);
+  expect(listed()[0]).toContain("Today off");
 });

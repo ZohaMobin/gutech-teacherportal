@@ -14,7 +14,8 @@ import AttendanceTabs from "./AttendanceTabs";
 import LowAttendance from "./LowAttendance";
 import useLowAttendance from "./useLowAttendance";
 import useClosedDays from "../../utils/useClosedDays";
-import { closedOn, describeDay, noticeFor, periodLabel, todayKey } from "../../utils/closedDays";
+import { closedOn, describeDay, noticeFor, todayKey } from "../../utils/closedDays";
+import ClosedDayList from "./ClosedDayList";
 import { isNetworkError, NETWORK_MESSAGE } from "../../utils/apiMessage";
 import ErrorState, { InlineAlert } from "../../Components/ErrorState/ErrorState";
 
@@ -35,6 +36,7 @@ const Attendance = () => {
   const [confirm, confirmDialog] = useConfirm();
   const apiUrl = process.env.REACT_APP_BACKEND_URL;
   const closed = useClosedDays(apiUrl);
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date());     // the month the date picker is showing
 
   // State management
   const [sections, setSections] = useState([]);
@@ -397,6 +399,7 @@ const Attendance = () => {
   // Handle date change
   const handleDateChange = (date) => {
     setSelectedDate(date);
+    if (date) setCalendarMonth(date);
     setAttendanceData({});
     setHasUnsavedChanges(false);
     setSelectedSlotNumber(1);
@@ -903,8 +906,6 @@ const Attendance = () => {
 
   const stats = getAttendanceStats();
   const closedToday = closedOn(closed.days, getDateKey(selectedDate));
-  // Shown under the calendar, so the reason for a greyed date can be read on a phone too.
-  const recentClosed = closed.days.filter((day) => day.startDate <= todayKey()).slice(-3).reverse();
 
   const slotNumbersForDisplay = Array.from(
     new Set([
@@ -1017,12 +1018,10 @@ const Attendance = () => {
                         const day = date && closedOn(closed.days, getDateKey(date));
                         return <span title={day ? describeDay(day) : undefined}>{number}</span>;
                       }}
+                      onMonthChange={setCalendarMonth}
+                      onCalendarOpen={() => setCalendarMonth(selectedDate || new Date())}
                     >
-                      {recentClosed.length > 0 && (
-                        <ul className="att-closed-list">
-                          {recentClosed.map((day) => <li key={day._id}><strong>{describeDay(day)}</strong> {periodLabel(day)}</li>)}
-                        </ul>
-                      )}
+                      <ClosedDayList days={closed.days} month={calendarMonth} />
                     </DatePicker>
                     <div className="date-legend">
                       <span className="legend-dot"></span>

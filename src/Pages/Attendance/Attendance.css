@@ -1326,6 +1326,9 @@
 
 /* Holidays and exam days: greyed in the calendar, listed under it, and explained in place of the register. */
 .react-datepicker__day.att-closed, .react-datepicker__day.att-closed:hover { background: rgba(153, 29, 32, 0.08); color: #b0797b; text-decoration: line-through; cursor: not-allowed; }
-.att-closed-list { clear: both; max-width: 15rem; margin: 0; padding: 0.5rem 0.75rem; border-top: 1px solid #e8eaee; list-style: none; text-align: left; font-size: 0.72rem; line-height: 1.5; color: #6b7280; }
-.att-closed-list strong { display: block; font-weight: 600; color: #991D20; }
+.att-closed-list { clear: both; box-sizing: border-box; width: 0; min-width: 100%; margin: 0; padding: 0.5rem 0.75rem; border-top: 1px solid #e8eaee; list-style: none; text-align: left; font-size: 0.72rem; line-height: 1.45; color: #6b7280; }
+.att-closed-list li { display: grid; grid-template-columns: 0.5rem minmax(0, 1fr); column-gap: 0.5rem; align-items: baseline; padding: 0.25rem 0; }
+.att-closed-list li::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 0.12rem; background: #991D20; }
+.att-closed-list strong { font-weight: 600; color: #1f2937; overflow-wrap: anywhere; }
+.att-closed-list small { grid-column: 2; font-size: 0.68rem; font-variant-numeric: tabular-nums; }
 .att-closed-notice { margin: 0; padding: 2.5rem 1rem; text-align: center; font-size: 0.95rem; font-weight: 500; color: #1f2937; background: #fff; border: 1px dashed #d5d8de; border-radius: 0.85rem; }
